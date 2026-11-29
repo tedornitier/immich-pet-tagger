@@ -6,10 +6,12 @@ FROM python:3.12-slim AS builder
 #   NVIDIA (default, Turing+ incl. Blackwell):       set CUDA=true
 #   NVIDIA legacy (Maxwell/Pascal/Volta, no Blackwell): set CUDA=true and CUDA_LEGACY=true
 #   AMD:    set ROCM=true  (requires ROCm drivers on the host)
+#   Intel:  set XPU=true
 #   None:   leave all false (CPU-only, slow but works)
 ARG CUDA=false
 ARG CUDA_LEGACY=false
 ARG ROCM=false
+ARG XPU=false
 
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
@@ -32,6 +34,11 @@ RUN if [ "$CUDA" = "true" ] && [ "$CUDA_LEGACY" = "true" ]; then \
         torch==2.7.0 \
         torchvision==0.22.0 \
         --index-url https://download.pytorch.org/whl/rocm6.3; \
+    elif [ "$XPU" = "true" ]; then \
+      pip install --no-cache-dir \
+        torch==2.7.0 \
+        torchvision==0.22.0 \
+        --index-url https://download.pytorch.org/whl/xpu; \
     else \
       pip install --no-cache-dir torch==2.7.0 torchvision==0.22.0 \
         --index-url https://download.pytorch.org/whl/cpu; \
@@ -82,3 +89,20 @@ VOLUME ["/data"]
 EXPOSE 8000
 
 CMD ["python", "/app/main.py"]
+
+
+# Install runtime dependencies for PyTorch w/ Intel Arc (XPU)
+ARG XPU
+ADD --chmod=444 "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x0c0e6af955ce463c03fc51574d098d70afbe5e1f" \
+  /etc/apt/keyrings/intel-graphics.gpg
+RUN <<EOF
+  if [ "$XPU" = "true" ]; then
+    printf "deb [signed-by=/etc/apt/keyrings/intel-graphics.gpg] \
+https://ppa.launchpadcontent.net/kobuk-team/intel-graphics/ubuntu noble main" \
+      >> /etc/apt/sources.list
+    apt-get install -Uy \
+      -o APT::Clean-Installed="true" \
+      libze1 libze-intel-gpu1 \
+      intel-opencl-icd
+  fi
+EOF
