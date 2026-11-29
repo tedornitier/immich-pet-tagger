@@ -75,6 +75,11 @@ jobs:
             stable_tag: rocm
             free_disk: false
             platforms: linux/amd64
+          - variant: xpu
+            build_arg: XPU=true
+            stable_tag: xpu
+            free_disk: false
+            platforms: linux/amd64
           - variant: cpu
             build_arg: ""
             stable_tag: cpu
