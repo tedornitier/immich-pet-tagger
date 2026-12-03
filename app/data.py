@@ -146,6 +146,19 @@ def crop_entry_matches(index: dict[str, list], asset_id: str, bbox=None) -> bool
     return bbox is not None and any(bboxes_match(bbox, b) for b in bboxes)
 
 
+def crop_ref_matches(index: dict[str, list], asset_id: str, bbox=None) -> bool:
+    """True if the crop (asset_id, bbox) is itself a ref in the index. Unlike
+    crop_entry_matches, a whole-photo entry does not cover the crops of the photo: a ref
+    labels one animal, so the other animals on that photo are still unanswered. A crop
+    with no bbox only matches a whole-photo entry."""
+    bboxes = index.get(asset_id)
+    if not bboxes:
+        return False
+    if bbox is None:
+        return None in bboxes
+    return any(b is not None and bboxes_match(bbox, b) for b in bboxes)
+
+
 # ---------------------------------------------------------------------------
 # Negatives (list of crop entries)
 # ---------------------------------------------------------------------------

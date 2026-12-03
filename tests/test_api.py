@@ -120,6 +120,44 @@ def test_scan_result_finished_has_no_progress_fields(tmp_path, monkeypatch):
     assert "processed" not in r["counts"]
 
 
+def test_low_confidence_leaves_out_crops_assigned_as_refs(tmp_path, monkeypatch):
+    """A crop assigned to a pet from the review list must not come back when the list is
+    reopened or the page reloaded, and the scan counter must not count it any more, just
+    like skipped and not-a-pet results."""
+    import data
+    import state
+    monkeypatch.setattr(api, "DATA_DIR", tmp_path)
+    data.save_config({"Fido": {"person_id": "person-1"}, "Rex": {}, "Old": {}}, tmp_path)
+    data.save_pet_refs("person-1", [{"asset_id": "two-pets", "crop_idx": None,
+                                     "bbox": [0.1, 0.1, 0.4, 0.4], "face_id": "f1"}], tmp_path)
+    # A pet without person_id keeps its refs under its name; a whole-photo ref there.
+    data.save_pet_refs("Rex", [{"asset_id": "whole", "crop_idx": None, "bbox": None, "face_id": None}], tmp_path)
+    # Legacy refs file: a plain list of asset ids, i.e. whole-photo refs without a bbox key.
+    (tmp_path / "pets" / "Old").mkdir(parents=True)
+    (tmp_path / "pets" / "Old" / "refs.json").write_text('["legacy"]', encoding="utf-8")
+    data.save_skipped_ids(["skipped"], tmp_path)
+    data.save_negatives([{"asset_id": "neg", "bbox": [0.2, 0.2, 0.6, 0.6]}], tmp_path)
+
+    def item(aid, bbox, prob):
+        return {"asset_id": aid, "bbox": bbox, "pet_name": "Fido", "prob": prob, "date": "2026-01-01"}
+
+    monkeypatch.setattr(state, "scan_low_conf_assets", [
+        item("two-pets", [0.1, 0.1, 0.4, 0.4], 0.6),    # assigned to Fido: answered
+        item("two-pets", [0.5, 0.5, 0.9, 0.9], 0.5),    # second animal on the photo: still open
+        item("whole", None, 0.55),                      # whole-photo result, whole-photo ref: answered
+        item("whole", [0.1, 0.1, 0.5, 0.5], 0.5),       # an animal crop on that photo: still open
+        item("legacy", None, 0.5),                      # legacy whole-photo ref: answered
+        item("skipped", [0.1, 0.1, 0.5, 0.5], 0.5),
+        item("neg", [0.2, 0.2, 0.6, 0.6], 0.5),
+    ])
+    monkeypatch.setattr(state, "manual_scan_result", {"status": "idle", "ran_at": "x", "counts": {}})
+
+    listed = asyncio.run(api.get_scan_low_confidence())["assets"]
+    assert [(a["id"], a["bbox"]) for a in listed] == [
+        ("two-pets", [0.5, 0.5, 0.9, 0.9]), ("whole", [0.1, 0.1, 0.5, 0.5])]
+    assert asyncio.run(api.get_scan_result())["counts"]["low_confidence"] == len(listed)
+
+
 def test_manual_scan_progress_flows_from_on_counts_to_scan_result(tmp_path, monkeypatch):
     """Counts relayed mid-scan show up as total/processed, and a later snapshot never
     leaves the result without a total (no clear-then-update gap)."""

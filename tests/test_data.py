@@ -111,6 +111,18 @@ def test_crop_entry_matches():
     assert data.whole_photo_ids(idx) == {"whole"}
 
 
+def test_crop_ref_matches_only_the_crop_itself():
+    idx = data.index_crop_entries(data.normalize_crop_entries(
+        ["whole", {"asset_id": "crop", "bbox": [0.1, 0.1, 0.5, 0.5]}]))
+    # A whole-photo ref answers the whole-photo result, not the other animals on the photo.
+    assert data.crop_ref_matches(idx, "whole", None)
+    assert not data.crop_ref_matches(idx, "whole", [0.6, 0.6, 0.9, 0.9])
+    assert data.crop_ref_matches(idx, "crop", [0.11, 0.09, 0.51, 0.5])
+    assert not data.crop_ref_matches(idx, "crop", [0.6, 0.6, 0.9, 0.9])
+    assert not data.crop_ref_matches(idx, "crop", None)
+    assert not data.crop_ref_matches(idx, "other", [0.1, 0.1, 0.5, 0.5])
+
+
 def test_crop_entry_token_whole_photo_is_bare_id():
     assert data.crop_entry_token({"asset_id": "a", "bbox": None}) == "a"
     assert data.crop_entry_token({"asset_id": "a", "bbox": [0.1, 0.2, 0.3, 0.4]}) == "a@0.1000,0.2000,0.3000,0.4000"

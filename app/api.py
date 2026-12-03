@@ -1293,17 +1293,32 @@ async def _run_manual_scan(generation: int, scan_since: str, scan_until: str | N
             state.manual_scan_result = {"status": "error", "error": str(e), "ran_at": datetime.now(timezone.utc).isoformat()}
 
 
+def _open_low_conf_assets(config: dict) -> list[dict]:
+    """Low confidence results from the last scan that are still unanswered. Skipped photos,
+    crops marked as not a pet and crops already assigned to any pet as a ref are answered,
+    so the count and the review list both leave them out, also after a reload."""
+    if not state.scan_low_conf_assets:
+        return []  # empty while a scan runs, and /scan/result is polled every 2 s then
+    skipped = set(data.load_skipped_ids(DATA_DIR))
+    neg_index = data.index_crop_entries(data.load_negatives(DATA_DIR))
+    ref_index = data.index_crop_entries([
+        r for name, cfg in config.items()
+        for r in data.load_pet_refs(cfg.get("person_id") or name, DATA_DIR)
+    ])
+    return [
+        a for a in (state.scan_low_conf_assets or [])
+        if a["asset_id"] not in skipped
+        and not data.crop_entry_matches(neg_index, a["asset_id"], a.get("bbox"))
+        and not data.crop_ref_matches(ref_index, a["asset_id"], a.get("bbox"))
+    ]
+
+
 @router.get("/scan/result")
 async def get_scan_result():
     result = state.manual_scan_result
     if not result:
         return {"status": "none"}
-    skipped = set(data.load_skipped_ids(DATA_DIR))
-    neg_index = data.index_crop_entries(data.load_negatives(DATA_DIR))
-    filtered_count = len({
-        a["asset_id"] for a in (state.scan_low_conf_assets or [])
-        if a["asset_id"] not in skipped and not data.crop_entry_matches(neg_index, a["asset_id"], a.get("bbox"))
-    })
+    filtered_count = len({a["asset_id"] for a in _open_low_conf_assets(data.load_config(DATA_DIR))})
     counts = {**result.get("counts", {}), "low_confidence": filtered_count}
     processed = counts.pop("processed", 0)
     response = {**result, "counts": counts}
@@ -1318,13 +1333,9 @@ async def get_scan_result():
 async def get_scan_low_confidence():
     from poller import THRESHOLD
     config = data.load_config(DATA_DIR)
-    skipped = set(data.load_skipped_ids(DATA_DIR))
-    neg_index = data.index_crop_entries(data.load_negatives(DATA_DIR))
     seen: dict = {}
-    for a in (state.scan_low_conf_assets or []):
+    for a in _open_low_conf_assets(config):
         aid = a["asset_id"]
-        if aid in skipped or data.crop_entry_matches(neg_index, aid, a.get("bbox")):
-            continue
         if aid not in seen or a["prob"] > seen[aid]["prob"]:
             seen[aid] = a
     sorted_assets = sorted(seen.values(), key=lambda a: a["prob"])
