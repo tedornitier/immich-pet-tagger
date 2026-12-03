@@ -60,15 +60,16 @@ API routes for the enrollment UI. All Immich communication happens here; the bro
 - `async trigger_scan(body)` L1238
 - `async stop_scan()` L1251
 - `async _run_manual_scan(generation, scan_since, scan_until)` L1260
-- `async get_scan_result()` L1297
-- `async get_scan_low_confidence()` L1318
-- `async list_immich_people()` L1350
-- `_cache_if_ok(status_code, headers)` L1373
-- `async person_thumbnail(person_id)` L1378
-- `async get_asset_crops(asset_id)` L1392: Look up one asset by ID and return its detected animal crops, so a user can manually add a reference or negative by pasting an Immich photo link or ID.
-- `async _grid_thumbnail(asset_id)` L1411: Immich's small thumbnail (about 250px) for grid tiles. The large preview size is only needed as a source for crops and for embedding (embedder.fetch_thumbnail).
-- `async thumbnail(asset_id)` L1424
-- `async animal_crop(asset_id, bbox)` L1429: Return a cropped animal region by bbox (x1,y1,x2,y2 normalized), or the full thumbnail.
+- `_open_low_conf_assets(config)` L1296: Low confidence results from the last scan that are still unanswered. Skipped photos, crops marked as not a pet and crops already assigned to any pet as a ref are answered, so the count and the review list both leave them out, also after a reload.
+- `async get_scan_result()` L1317
+- `async get_scan_low_confidence()` L1333
+- `async list_immich_people()` L1361
+- `_cache_if_ok(status_code, headers)` L1384
+- `async person_thumbnail(person_id)` L1389
+- `async get_asset_crops(asset_id)` L1403: Look up one asset by ID and return its detected animal crops, so a user can manually add a reference or negative by pasting an Immich photo link or ID.
+- `async _grid_thumbnail(asset_id)` L1422: Immich's small thumbnail (about 250px) for grid tiles. The large preview size is only needed as a source for crops and for embedding (embedder.fetch_thumbnail).
+- `async thumbnail(asset_id)` L1435
+- `async animal_crop(asset_id, bbox)` L1440: Return a cropped animal region by bbox (x1,y1,x2,y2 normalized), or the full thumbnail.
 Constants: IMMICH_EXTERNAL_URL, DATA_DIR, PETS_DIR, LONG_REQUEST_TIMEOUT, KEEPALIVE_INTERVAL, _VERSION_FILE, BENCHMARK_BUCKETS, SWEEP_SCORE_FLOOR, ASSET_IMAGE_CACHE, PERSON_IMAGE_CACHE, CROP_TILE_MAX
 
 ## app/classifier.py
@@ -93,14 +94,15 @@ File I/O helpers. All functions take an explicit data_dir Path.
 - `index_crop_entries(entries)` L124: asset_id -> list of entry bboxes (None for a whole-photo entry).
 - `whole_photo_ids(index)` L132: Assets with a whole-photo entry, i.e. excluded entirely.
 - `crop_entry_matches(index, asset_id, bbox)` L137: True if the crop (asset_id, bbox) is covered: by a whole-photo entry of the asset, or by a crop entry whose bbox matches. A crop with no bbox (whole-image fallback) only matches a whole-photo entry.
-- `load_negatives(data_dir)` L153
-- `save_negatives(entries, data_dir)` L164
-- `load_skipped_ids(data_dir)` L173
-- `save_skipped_ids(ids, data_dir)` L184
-- `load_last_timestamp(data_dir)` L193
-- `save_last_timestamp(ts, data_dir)` L203
-- `load_poll_status(data_dir)` L211
-- `write_poll_status(data_dir, payload)` L222
+- `crop_ref_matches(index, asset_id, bbox)` L149: True if the crop (asset_id, bbox) is itself a ref in the index. Unlike crop_entry_matches, a whole-photo entry does not cover the crops of the photo: a ref labels one animal, so the other animals on that photo are still unanswered. A crop with no bbox only matches a whole-photo entry.
+- `load_negatives(data_dir)` L166
+- `save_negatives(entries, data_dir)` L177
+- `load_skipped_ids(data_dir)` L186
+- `save_skipped_ids(ids, data_dir)` L197
+- `load_last_timestamp(data_dir)` L206
+- `save_last_timestamp(ts, data_dir)` L216
+- `load_poll_status(data_dir)` L224
+- `write_poll_status(data_dir, payload)` L235
 Constants: BBOX_MATCH_TOLERANCE
 
 ## app/debug_asset.py
