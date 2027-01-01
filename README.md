@@ -104,6 +104,44 @@ Do not expose this to the internet, or to a network you don't trust, without put
 
 Requests that can change something (anything but `GET`) are rejected with `403` when the browser sends them on behalf of another website, so a page open in the same browser cannot start scans or reset pets. Scripts and `curl` (no `Origin` header) are not affected. Behind a reverse proxy, keep the original `Host` header (nginx: `proxy_set_header Host $host;`). If your proxy rewrites it, current browsers still work, and for older ones set `TRUSTED_ORIGINS` to the address you open the UI with.
 
+### Running under a subpath
+
+Set `BASE_PATH` to the URL prefix your reverse proxy uses, e.g. `BASE_PATH=/pet-tagger` to serve the UI at `https://example.com/pet-tagger/`. The app then generates all its own links, API calls, and thumbnail URLs with that prefix — no response-body rewriting is needed. `BASE_PATH` must start with `/` and have no trailing slash; leave it unset for the default root-path deployment. `/health` stays at the root for container health checks.
+
+Two proxy styles are supported: forwarding the full path unchanged, or stripping the prefix and sending `X-Forwarded-Prefix: /pet-tagger`.
+
+**Traefik (strip prefix — `X-Forwarded-Prefix` is set automatically):**
+
+```yaml
+labels:
+  - traefik.enable=true
+  - traefik.http.routers.pet-tagger.rule=Host(`example.com`) && PathPrefix(`/pet-tagger`)
+  - traefik.http.routers.pet-tagger.middlewares=pet-tagger-strip
+  - traefik.http.middlewares.pet-tagger-strip.stripprefix.prefixes=/pet-tagger
+```
+Environment: `BASE_PATH=/pet-tagger`
+
+**Caddy:**
+
+```caddyfile
+handle_path /pet-tagger/* {
+    header_up X-Forwarded-Prefix /pet-tagger
+    reverse_proxy 127.0.0.1:2287
+}
+```
+
+**nginx:**
+
+```nginx
+location /pet-tagger/ {
+    proxy_pass http://127.0.0.1:2287/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Prefix /pet-tagger;
+}
+```
+
+If your proxy forwards the full path without stripping it (e.g. Traefik with no `stripPrefix` middleware), no `X-Forwarded-Prefix` header is needed — `BASE_PATH` alone is sufficient.
+
 ## Updating
 
 To update to a new version, pull the latest image and restart:
@@ -219,6 +257,7 @@ Want to contribute code? See [CONTRIBUTING.md](CONTRIBUTING.md).
 | `IOU_THRESHOLD` | `0.7` | YOLO's NMS IoU threshold (0–1). Overlapping detections whose boxes overlap more than this fraction are merged into one. Lower this if two cuddling/overlapping pets in the same photo are being collapsed into a single detection. |
 | `LONG_REQUEST_TIMEOUT` | `120` | Max seconds for CPU-heavy UI requests (Find missed, Find candidates, Find references). Responses stream keepalive bytes so browsers do not drop idle connections. |
 | `TRUSTED_ORIGINS` | *(unset)* | Comma-separated origins (e.g. `https://pets.example.com`) that may send state-changing requests in addition to the UI's own address. Only needed behind a reverse proxy that rewrites the `Host` header, for browsers that do not send `Sec-Fetch-Site`. |
+| `BASE_PATH` | *(unset)* | URL prefix when serving the app under a subpath (e.g. `/pet-tagger` for `https://example.com/pet-tagger/`). Leading slash, no trailing slash. See [Running under a subpath](#running-under-a-subpath). |
 
 ---
 

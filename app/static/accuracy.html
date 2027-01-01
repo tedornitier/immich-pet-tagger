@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tagging accuracy</title>
+<meta name="base-path" content="__BASE_PATH__">
 <style>
   body { font-family: -apple-system, Segoe UI, sans-serif; background:#111; color:#eee; margin:0; padding:24px; }
   h1 { font-weight:600; }
@@ -83,6 +84,7 @@
 <p class="legend-note">Thumbnail badge: a number like "YOLO 0.68" means the detector found the pet at that confidence; "fallback" means the detector failed and the whole photo was scored instead.</p>
 <div id="sections"></div>
 <script>
+const BASE = document.querySelector('meta[name="base-path"]')?.content || '';
 const statusEl = document.getElementById('status');
 const sections = document.getElementById('sections');
 const downloadEl = document.getElementById('download');
@@ -421,7 +423,7 @@ function renderSections(missing, extra) {
         a.className = 'card';
         a.href = `${window._immichUrl || ''}/photos/${item.asset_id}`;
         a.target = '_blank';
-        a.innerHTML = `<img src="/api/thumb/${item.asset_id}" loading="lazy"><div class="meta">${(item.score * 100).toFixed(0)}% ${badge(item)}</div><div class="meta">${item.date}</div>`;
+        a.innerHTML = `<img src="${BASE}/api/thumb/${item.asset_id}" loading="lazy"><div class="meta">${(item.score * 100).toFixed(0)}% ${badge(item)}</div><div class="meta">${item.date}</div>`;
         grid.appendChild(a);
       }
       section.appendChild(grid);
@@ -487,7 +489,7 @@ document.getElementById('importFile').addEventListener('change', async (e) => {
   // Push to the server too, so the download link (server-rendered, not a client blob URL)
   // can serve this result back. Some browsers don't reliably honor <a download> on blob
   // URLs, silently saving with the blob's internal id and no extension instead.
-  await fetch('/api/analysis/benchmark/result', {
+  await fetch(BASE + '/api/analysis/benchmark/result', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(result),
@@ -497,7 +499,7 @@ document.getElementById('importFile').addEventListener('change', async (e) => {
 });
 
 function showDownloadLink() {
-  downloadEl.innerHTML = `<a href="/api/analysis/benchmark/download">Download this result</a> (re-import it later to skip re-running)`;
+  downloadEl.innerHTML = `<a href="${BASE}/api/analysis/benchmark/download">Download this result</a> (re-import it later to skip re-running)`;
 }
 
 const stopBtn = document.getElementById('stopBtn');
@@ -508,7 +510,7 @@ document.getElementById('runForm').addEventListener('submit', async (e) => {
   const until = document.getElementById('until').value;
   if (!since) return;
   const yoloConfRaw = document.getElementById('benchYoloConf').value;
-  const resp = await fetch('/api/analysis/benchmark', {
+  const resp = await fetch(BASE + '/api/analysis/benchmark', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({
@@ -527,7 +529,7 @@ document.getElementById('runForm').addEventListener('submit', async (e) => {
 stopBtn.addEventListener('click', async () => {
   stopBtn.disabled = true;
   stopBtn.textContent = 'Stopping…';
-  await fetch('/api/analysis/benchmark/stop', {method: 'POST'});
+  await fetch(BASE + '/api/analysis/benchmark/stop', {method: 'POST'});
 });
 
 function render(result) {
@@ -539,7 +541,7 @@ function render(result) {
 }
 
 async function poll() {
-  const resp = await fetch('/api/analysis/benchmark');
+  const resp = await fetch(BASE + '/api/analysis/benchmark');
   const data = await resp.json();
   const p = data.progress;
   if (p.running) {
@@ -565,9 +567,9 @@ async function poll() {
 // Load immich URL for links, prefill YOLO confidence and starting CLIP thresholds from
 // the live production settings, and show any already-completed result on page load.
 async function init() {
-  const cfg = await (await fetch('/api/config')).json();
+  const cfg = await (await fetch(BASE + '/api/config')).json();
   window._immichUrl = cfg.immich_external_url || '';
-  const settings = await (await fetch('/api/settings')).json();
+  const settings = await (await fetch(BASE + '/api/settings')).json();
   document.getElementById('benchYoloConf').value = settings.yolo_conf;
   if (settings.threshold !== undefined) {
     tierThresholds = {
@@ -575,7 +577,7 @@ async function init() {
       fallback_bucket: settings.threshold_fallback !== undefined ? settings.threshold_fallback : settings.threshold,
     };
   }
-  const resp = await fetch('/api/analysis/benchmark');
+  const resp = await fetch(BASE + '/api/analysis/benchmark');
   const data = await resp.json();
   if (data.progress.running) {
     stopBtn.style.display = '';

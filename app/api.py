@@ -24,12 +24,13 @@ import detector as det
 import embedder as emb
 import immich as imm
 import state
+from config import BASE_PATH, url
 from embedder import embed_asset
 from inference import describe_model_failure, inference_session, model_error_count
 
 log = logging.getLogger("api")
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix=url("/api"))
 
 IMMICH_EXTERNAL_URL = os.environ.get("IMMICH_EXTERNAL_URL", "http://localhost:2283")
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
@@ -109,6 +110,7 @@ async def get_version():
 async def get_config():
     return {
         "immich_external_url": IMMICH_EXTERNAL_URL,
+        "base_path": BASE_PATH,
         "models_ready": det.is_yolo_ready() and emb.is_clip_ready(),
         "models_error": det.get_yolo_error() or emb.get_clip_error(),
     }
@@ -125,7 +127,7 @@ async def get_settings():
 
 
 def _slim_asset(a: dict) -> dict:
-    return {"id": a["id"], "thumb": f"/api/crop/{a['id']}", "date": a.get("localDateTime", "")[:10], "filename": a.get("originalFileName", "")}
+    return {"id": a["id"], "thumb": url(f"/api/crop/{a['id']}"), "date": a.get("localDateTime", "")[:10], "filename": a.get("originalFileName", "")}
 
 
 def _pet_image_search_params(pet_cfg: dict) -> dict:
@@ -364,7 +366,7 @@ async def delete_pet(name: str, local_only: bool = False):
 # ---------------------------------------------------------------------------
 
 def _crop_thumb(asset_id: str, bbox) -> str:
-    return f"/api/crop/{asset_id}?bbox={','.join(str(v) for v in bbox)}" if bbox else f"/api/thumb/{asset_id}"
+    return url(f"/api/crop/{asset_id}?bbox={','.join(str(v) for v in bbox)}") if bbox else url(f"/api/thumb/{asset_id}")
 
 
 @router.get("/negatives")
@@ -506,9 +508,9 @@ async def get_pet_assets(name: str):
         cidx = r.get("crop_idx")
         bbox = r.get("bbox")
         if bbox:
-            thumb = f"/api/crop/{aid}?bbox={','.join(str(v) for v in bbox)}"
+            thumb = url(f"/api/crop/{aid}?bbox={','.join(str(v) for v in bbox)}")
         else:
-            thumb = f"/api/crop/{aid}"
+            thumb = url(f"/api/crop/{aid}")
         return {"id": aid, "crop_idx": cidx, "bbox": bbox, "thumb": thumb}
 
     return {"assets": [make_item(r) for r in refs]}
@@ -1331,7 +1333,7 @@ async def get_scan_low_confidence():
     def make_item(a: dict) -> dict:
         aid = a["asset_id"]
         bbox = a.get("bbox")
-        thumb = f"/api/crop/{aid}?bbox={','.join(str(v) for v in bbox)}" if bbox else f"/api/crop/{aid}"
+        thumb = url(f"/api/crop/{aid}?bbox={','.join(str(v) for v in bbox)}") if bbox else url(f"/api/crop/{aid}")
         return {"id": aid, "thumb": thumb, "bbox": bbox,
                 "pet_name": a["pet_name"], "score": a["prob"], "date": a.get("date", "")}
 
