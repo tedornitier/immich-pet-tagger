@@ -14,7 +14,6 @@ services:
       - IMMICH_URL=http://immich-server:2283      # name of your Immich container
       - IMMICH_API_KEY=your_api_key_here          # generate in Immich: Account Settings, API Keys. Keep this secret.
       - IMMICH_EXTERNAL_URL=http://localhost:2283 # how your browser reaches Immich
-      # - BASE_PATH=/pet-tagger                   # uncomment when serving under a reverse-proxy subpath
       - TAG_NAME=immich-pet-tagger               # tag applied to every photo the tagger adds a face to, change or remove freely
       - POLL_INTERVAL=3600
       - YOLO_INPUT_SIZE=640

@@ -115,13 +115,7 @@ app = FastAPI(title="Immich Pet Tagger", lifespan=lifespan)
 
 
 class PrefixMiddleware:
-    """Restore BASE_PATH when the reverse proxy strips it before forwarding.
-
-    Traefik's stripPrefix sets X-Forwarded-Prefix automatically; other proxies can
-    set the header explicitly (see README). Requiring the header avoids serving
-    duplicate unprefixed URLs to direct callers. Added last so it runs outside the
-    CSRF middleware and every route sees the full path.
-    """
+    """Restore BASE_PATH for proxies that strip it and set X-Forwarded-Prefix."""
 
     def __init__(self, app, base_path: str):
         self.app = app
@@ -156,8 +150,7 @@ async def health():
     return {"status": "ok"}
 
 
-# Keep the root /health for container probes, but also answer under the subpath
-# so external monitoring through the reverse proxy works.
+# Keep /health root and also expose it under the subpath.
 if BASE_PATH != "/":
     app.add_api_route(url("/health"), health, methods=["GET"])
 
@@ -175,10 +168,7 @@ async def status():
     }
 
 
-# FileResponse sets ETag/Last-Modified but no Cache-Control, so browsers fall back to
-# heuristic caching and a plain reload can silently reuse a stale copy from before the
-# last deploy without ever asking the server. no-cache forces revalidation on every
-# load (still cheap: a 304 if the file hasn't changed) instead of relying on that guess.
+# No-cache forces revalidation instead of stale frontend files.
 NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
 
 
