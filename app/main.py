@@ -126,8 +126,6 @@ class PrefixMiddleware:
             forwarded = dict(scope.get("headers", [])).get(b"x-forwarded-prefix", b"").decode("latin-1")
             if forwarded.rstrip("/") == self.base_path:
                 scope["path"] = self.base_path + scope["path"]
-                if scope.get("raw_path"):
-                    scope["raw_path"] = (self.base_path + scope["raw_path"].decode("latin-1")).encode("latin-1")
         await self.app(scope, receive, send)
 
 
