@@ -1,7 +1,9 @@
 let pets = [], activePet = null, activeList = null, listCounts = { neg: 0, ignored: 0 }, selectedCrops = new Map(), refsItems = [], negEntries = [], immichUrl = 'http://localhost:2283', resultsMode = null, resultsGen = 0, lastClickedKey = null, progressTimer = null, scanLowConfAssets = [], scanLowConfThreshold = 0.8, scanLowConfFilter = null;
 
+const BASE = document.querySelector('meta[name="base-path"]')?.content || '';
+
 async function api(path, opts = {}) {
-  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const r = await fetch(BASE + path, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
   if (!r.ok) {
     let t = await r.text().catch(() => r.statusText);
     // FastAPI errors are {"detail": "..."}, show the message instead of the raw JSON.
@@ -77,7 +79,7 @@ function renderSidebar() {
   }
   el.innerHTML = pets.map(p => `
     <div class="pet-item ${activePet?.name === p.name ? 'active' : ''}" data-name="${escapeHtml(p.name)}" onclick="selectPet(this.dataset.name)">
-      <div class="pet-avatar">${p.person_id ? `<img src="/api/person-thumb/${p.person_id}" onerror="this.parentElement.textContent=initials(this.parentElement.parentElement.dataset.name)" alt="">` : initials(p.name)}</div>
+      <div class="pet-avatar">${p.person_id ? `<img src="${BASE}/api/person-thumb/${p.person_id}" onerror="this.parentElement.textContent=initials(this.parentElement.parentElement.dataset.name)" alt="">` : initials(p.name)}</div>
       <div class="pet-info">
         <div class="pet-name">${escapeHtml(p.name)}</div>
         <div class="pet-count">${p.ref_count} ref${p.ref_count !== 1 ? 's' : ''}</div>
@@ -126,7 +128,7 @@ function showGuide() {
       <div class="guide-step"><div class="guide-step-num">2</div><div class="guide-step-body"><div class="guide-step-title">Add reference photos</div><div class="guide-step-desc">References are what the classifier learns from. Quality matters more than quantity.<ol><li>Select your pet in the sidebar and click <strong>Find references</strong></li><li>Browse the results. They are ranked by visual similarity to your existing refs, or to your description if no refs exist yet.</li><li>Aim for 20–30 to start; results improve up to around 50. For each photo:<ul><li><strong>Your pet's name</strong> (one button per pet): clear, close-up shot, that pet is the only subject. If the photo shows another of your pets, click that pet's button instead.</li><li><strong>Ignore</strong>: blurry, distant, another person or animal visible alongside your pet, or a look-alike that is not yours. Ignored photos won't appear again. You can see and restore them in <strong>Ignored</strong> in the sidebar.</li><li><strong>Not a pet</strong>: photos that could confuse the classifier. Empty rooms, other species, ambiguous shots. Around 50 is enough.</li></ul></li></ol>If you already know a specific photo you want to use, click <strong>Add manually</strong> and paste the Immich photo URL or asset ID directly.</div></div></div>
       <div class="guide-step"><div class="guide-step-num">3</div><div class="guide-step-body"><div class="guide-step-title">Add "not a pet" samples</div><div class="guide-step-desc">These teach the classifier what not to tag: empty rooms, other animals of a different species, ambiguous shots with no clear subject. Without them, the classifier will tag almost anything.<ol><li>Click <strong>Not a pet</strong> in the sidebar, then <strong>Find candidates</strong> to automatically surface more photos that might confuse the classifier</li><li>Select the relevant ones and click <strong>Not a pet</strong></li><li>To add a specific photo directly, click <strong>Add manually</strong> and paste its Immich URL or asset ID</li></ol></div></div></div>
       <div class="guide-step"><div class="guide-step-num">4</div><div class="guide-step-body"><div class="guide-step-title">Run a test scan</div><div class="guide-step-desc">Start with a recent date so the scan covers fewer photos, making it quicker to review and refine before committing to a full backfill.<ol><li>In the scan panel at the bottom of the sidebar, set the <strong>From</strong> date 1–2 weeks back</li><li>Click <strong>Scan</strong> and wait for the results</li><li>If <strong>Review N low confidence</strong> appears in the results, click it to see photos the classifier identified as a match but wasn't fully confident about.</li><li>Go through them: add correctly identified ones as references, and click <strong>Ignore</strong> on the rest. Ignored photos won't appear in future results.</li></ol></div></div></div>
-      <div class="guide-step"><div class="guide-step-num">5</div><div class="guide-step-body"><div class="guide-step-title">Iterate</div><div class="guide-step-desc">Repeat steps 2–4 a couple of times. Each round of added references and negatives improves accuracy. Results typically stabilize after 2–3 iterations.<br><br>If you want a more precise read on accuracy than eyeballing the scan results, use <strong>Tagging accuracy</strong> (📊 icon in the sidebar, or <code>/accuracy.html</code>): it dry-runs classification over a date range and compares it against your existing Immich tags, showing recall and false-positive rates broken down by pet, photo/video, and detection confidence, and lets you test different thresholds without waiting for a real scan.</div></div></div>
+      <div class="guide-step"><div class="guide-step-num">5</div><div class="guide-step-body"><div class="guide-step-title">Iterate</div><div class="guide-step-desc">Repeat steps 2–4 a couple of times. Each round of added references and negatives improves accuracy. Results typically stabilize after 2–3 iterations.<br><br>If you want a more precise read on accuracy than eyeballing the scan results, use <strong>Tagging accuracy</strong> (📊 icon in the sidebar, or <code>${BASE}/accuracy.html</code>): it dry-runs classification over a date range and compares it against your existing Immich tags, showing recall and false-positive rates broken down by pet, photo/video, and detection confidence, and lets you test different thresholds without waiting for a real scan.</div></div></div>
       <div class="guide-step"><div class="guide-step-num">6</div><div class="guide-step-body"><div class="guide-step-title">Run the full backfill</div><div class="guide-step-desc">Once you're happy with the accuracy on the test window:<ol><li>Set the scan date to the earliest date you want to tag. A good starting point is the date you got your pet.</li><li>Click <strong>Scan</strong> to process all photos in that range</li></ol>A full backfill can take a while, especially on CPU. The sidebar shows how many photos are done (for example <code>212 / 409</code>) while it runs.<br><br>After that, the background poller runs every hour (<code>POLL_INTERVAL</code>) and tags new photos automatically. Your pets appear in Immich's <strong>People</strong> section.</div></div></div>
     </div>
   </div>`;
@@ -342,7 +344,7 @@ function renderPhotoItems(a, thr) {
     </div>`;
   };
   if (a.crops && a.crops.length > 0) {
-    return a.crops.map(c => makeItem(`${a.id}_${c.crop_idx}`, `/api/crop/${a.id}?bbox=${c.bbox.join(',')}`, c.crop_idx, c.bbox));
+    return a.crops.map(c => makeItem(`${a.id}_${c.crop_idx}`, `${BASE}/api/crop/${a.id}?bbox=${c.bbox.join(',')}`, c.crop_idx, c.bbox));
   }
   return [makeItem(a.id, a.thumb, null, a.bbox || null)];
 }
@@ -1051,7 +1053,7 @@ function renderImportPeople(people) {
   const petPersonIds = new Set(pets.map(p => p.person_id).filter(Boolean));
   grid.innerHTML = people.map(p => `
     <div class="person-card${petPersonIds.has(p.id) ? ' already-added' : ''}" data-pid="${p.id}" onclick="handlePersonCardClick(this)">
-      <img class="person-thumb" src="/api/person-thumb/${p.id}" onerror="this.style.opacity=0.2" loading="lazy" alt="">
+      <img class="person-thumb" src="${BASE}/api/person-thumb/${p.id}" onerror="this.style.opacity=0.2" loading="lazy" alt="">
       <span class="person-name-label">${escapeHtml(p.name || '(unnamed)')}</span>
     </div>`).join('');
 }

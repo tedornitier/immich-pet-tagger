@@ -219,6 +219,7 @@ Want to contribute code? See [CONTRIBUTING.md](CONTRIBUTING.md).
 | `IOU_THRESHOLD` | `0.7` | YOLO's NMS IoU threshold (0–1). Overlapping detections whose boxes overlap more than this fraction are merged into one. Lower this if two cuddling/overlapping pets in the same photo are being collapsed into a single detection. |
 | `LONG_REQUEST_TIMEOUT` | `120` | Max seconds for CPU-heavy UI requests (Find missed, Find candidates, Find references). Responses stream keepalive bytes so browsers do not drop idle connections. |
 | `TRUSTED_ORIGINS` | *(unset)* | Comma-separated origins (e.g. `https://pets.example.com`) that may send state-changing requests in addition to the UI's own address. Only needed behind a reverse proxy that rewrites the `Host` header, for browsers that do not send `Sec-Fetch-Site`. |
+| `BASE_PATH` | `/` | URL prefix when serving under a reverse-proxy subpath (e.g. `/pet-tagger`). Leading slash, no trailing slash. |
 
 ---
 

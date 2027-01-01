@@ -7,12 +7,13 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
+from html import escape as html_escape
 from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 # Configured before importing app modules, so warnings they log at import time
 # (e.g. a misconfigured MODEL_WORKERS) get the normal format instead of Python's bare fallback.
@@ -23,6 +24,7 @@ logging.basicConfig(
 )
 
 from pathlib import Path
+from config import BASE_PATH, base_prefix, url
 from embedder import load_embed_cache
 from api import router as api_router
 from device import inference_workers, pick_device
@@ -112,6 +114,21 @@ def is_cross_site(method: str, headers) -> bool:
 app = FastAPI(title="Immich Pet Tagger", lifespan=lifespan)
 
 
+class PrefixMiddleware:
+    """Restore BASE_PATH for proxies that strip it and set X-Forwarded-Prefix."""
+
+    def __init__(self, app, base_path: str):
+        self.app = app
+        self.base_path = base_path
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and self.base_path not in ("", "/") and not scope["path"].startswith(self.base_path):
+            forwarded = dict(scope.get("headers", [])).get(b"x-forwarded-prefix", b"").decode("latin-1")
+            if forwarded.rstrip("/") == self.base_path:
+                scope["path"] = self.base_path + scope["path"]
+        await self.app(scope, receive, send)
+
+
 @app.middleware("http")
 async def block_cross_site_requests(request, call_next):
     if is_cross_site(request.method, request.headers):
@@ -120,8 +137,10 @@ async def block_cross_site_requests(request, call_next):
     return await call_next(request)
 
 
+app.add_middleware(PrefixMiddleware, base_path=BASE_PATH)
+
 app.include_router(api_router)
-app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+app.mount(url("/static"), StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
 @app.get("/health")
@@ -129,7 +148,12 @@ async def health():
     return {"status": "ok"}
 
 
-@app.get("/api/status")
+# Keep /health root and also expose it under the subpath.
+if BASE_PATH != "/":
+    app.add_api_route(url("/health"), health, methods=["GET"])
+
+
+@app.get(url("/api/status"))
 async def status():
     return {
         "poll_interval": POLL_INTERVAL,
@@ -149,14 +173,19 @@ async def status():
 NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
 
 
-@app.get("/")
+def _page(filename: str) -> HTMLResponse:
+    html = (BASE_DIR / "static" / filename).read_text()
+    return HTMLResponse(html.replace("__BASE_PATH__", html_escape(base_prefix(), quote=True)), headers=NO_CACHE_HEADERS)
+
+
+@app.get(url("/"))
 async def root():
-    return FileResponse(str(BASE_DIR / "static" / "index.html"), headers=NO_CACHE_HEADERS)
+    return _page("index.html")
 
 
-@app.get("/accuracy.html")
+@app.get(url("/accuracy.html"))
 async def accuracy_page():
-    return FileResponse(str(BASE_DIR / "static" / "accuracy.html"), headers=NO_CACHE_HEADERS)
+    return _page("accuracy.html")
 
 
 if __name__ == "__main__":
