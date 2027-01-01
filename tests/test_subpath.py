@@ -15,8 +15,8 @@ import main
 
 
 @pytest.mark.parametrize("raw,expected", [
-    ("", ""),
-    ("/", ""),
+    ("", "/"),
+    ("/", "/"),
     ("pet-tagger", "/pet-tagger"),
     ("/pet-tagger", "/pet-tagger"),
     ("/pet-tagger/", "/pet-tagger"),
@@ -33,14 +33,16 @@ def root_client():
 
 
 def test_default_root_paths_unchanged(root_client, monkeypatch):
-    monkeypatch.setattr(config, "BASE_PATH", "")
+    monkeypatch.setattr(config, "BASE_PATH", "/")
     assert root_client.get("/").status_code == 200
+    assert '<meta name="base-path" content="">' in root_client.get("/").text
+    assert 'href="/static/style.css?v=16"' in root_client.get("/").text
     assert root_client.get("/accuracy.html").status_code == 200
     assert root_client.get("/static/app.js?v=25").status_code == 200
     assert root_client.get("/health").status_code == 200
     cfg = root_client.get("/api/config")
     assert cfg.status_code == 200
-    assert cfg.json()["base_path"] == ""
+    assert cfg.json()["base_path"] == "/"
     assert api._crop_thumb("asset-1", [1, 2, 3, 4]) == "/api/crop/asset-1?bbox=1,2,3,4"
     assert api._crop_thumb("asset-1", None) == "/api/thumb/asset-1"
     assert api._slim_asset({"id": "asset-1", "localDateTime": "2026-01-01"})["thumb"] == "/api/crop/asset-1"

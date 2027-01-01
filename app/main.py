@@ -24,7 +24,7 @@ logging.basicConfig(
 )
 
 from pathlib import Path
-from config import BASE_PATH, url
+from config import BASE_PATH, base_prefix, url
 from embedder import load_embed_cache
 from api import router as api_router
 from device import inference_workers, pick_device
@@ -128,7 +128,7 @@ class PrefixMiddleware:
         self.base_path = base_path
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and self.base_path and not scope["path"].startswith(self.base_path):
+        if scope["type"] == "http" and self.base_path not in ("", "/") and not scope["path"].startswith(self.base_path):
             forwarded = dict(scope.get("headers", [])).get(b"x-forwarded-prefix", b"").decode("latin-1")
             if forwarded.rstrip("/") == self.base_path:
                 scope["path"] = self.base_path + scope["path"]
@@ -158,7 +158,7 @@ async def health():
 
 # Keep the root /health for container probes, but also answer under the subpath
 # so external monitoring through the reverse proxy works.
-if BASE_PATH:
+if BASE_PATH != "/":
     app.add_api_route(url("/health"), health, methods=["GET"])
 
 
@@ -184,7 +184,7 @@ NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
 
 def _page(filename: str) -> HTMLResponse:
     html = (BASE_DIR / "static" / filename).read_text()
-    return HTMLResponse(html.replace("__BASE_PATH__", html_escape(BASE_PATH, quote=True)), headers=NO_CACHE_HEADERS)
+    return HTMLResponse(html.replace("__BASE_PATH__", html_escape(base_prefix(), quote=True)), headers=NO_CACHE_HEADERS)
 
 
 @app.get(url("/"))
